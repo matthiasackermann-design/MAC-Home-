@@ -2481,7 +2481,7 @@ automations=function(){
  const launch=(kind,name)=>'<button type="button" class="active" '+enabled+'onclick="newRules295(\''+kind+'\')"><span>'+name+'</span><span>erstellen</span></button>';
  const aa=entries.map(x=>'<div class="row"><span>'+esc(itemTitle294(x))+'<br><small>'+esc(x.state==='on'?'Aktiv':x.state==='off'?'Pausiert':'–')+'</small></span><div class="actions295">'+
   (liveReady28(x)?sw(x.state==='on',"liveAuto28('"+x.entity_id+"')",'Automation '+itemTitle294(x))+
-   '<button type="button" onclick="liveAction(\''+x.entity_id+'\',\'run\')">Starten</button>':'')+'</div></div>').join('');
+   '<button type="button" onclick="liveAction(\''+x.entity_id+'\',\'run\')">Starten</button>':'')+'<button type="button" class="outline" aria-label="'+esc(itemTitle294(x)+' bearbeiten')+'" data-edit-auto2926="'+esc(x.entity_id)+'" onclick="editAutoOpen2926(this)">Bearbeiten</button></div></div>').join('');
  return '<h1>Automationen &amp; Szenen</h1><p class="lead">Regeln und gespeicherte Gerätezustände.</p>'+
   (rulesFeedback295?'<p role="status">'+esc(rulesFeedback295)+'</p>':'')+
   card('layers','Erstellen','<div class="rule-create-grid2926">'+launch('automation','+ Automation')+launch('scene','+ Szene')+'</div>')+
@@ -2917,7 +2917,7 @@ async function reserveSave2926(){
   reserveDraft2926=null;reserveForcePaint2926();return
  }
  if(Math.abs(depth-s.raw)<1e-6){reserveDraft2926=null;reserveForcePaint2926();return}
- reserveBusy2926=true;reserveNote2926='Warte auf Rückmeldung vom Speicher …';reserveForcePaint2926();
+ reserveBusy2926=true;reserveNote2926='Warte auf die Rückmeldung in Home Assistant …';reserveForcePaint2926();
  try{
   await liveRequest('call_service',{domain:'number',service:'set_value',target:{entity_id:marstekDepthId2926},service_data:{value:depth}});
   const stop=Date.now()+65000;
@@ -2929,7 +2929,7 @@ async function reserveSave2926(){
    if(now&&Math.abs(now.raw-depth)<1e-6){liveStates.set(x.entity_id,x);hit=true;break}
    await new Promise(resolve=>setTimeout(resolve,2500));
   }
-  if(epoch===liveEpoch)reserveNote2926=hit?'Bestätigt: '+reservePct2926(d.value)+' Mindestladestand.':'Der Speicher hat den neuen Wert noch nicht bestätigt.';
+  if(epoch===liveEpoch)reserveNote2926=hit?'Bestätigt: '+reservePct2926(d.value)+' Mindestladestand.':'Home Assistant meldet den neuen Wert noch nicht zurück.';
  }catch(e){if(epoch===liveEpoch)reserveNote2926='Mindestladestand nicht bestätigt. Bitte prüfe die Verbindung.'}
  finally{reserveBusy2926=false;reserveDraft2926=null;reserveForcePaint2926()}
 }
@@ -3098,7 +3098,9 @@ saveRule295=async function(form,kind){
   if(!before||canonical(before)!==canonical(original))throw Error('Die Szene wurde inzwischen geändert. Öffne sie erneut.');
   if(canonical(before)!==canonical(expected)){
    if((await configRules295('POST',path,next))?.result!=='ok')throw Error('Home Assistant hat das Speichern nicht bestätigt.');
+   if(!current())return;
    if(canonical(await configRules295('GET',path))!==canonical(expected))throw Error('Gesendet, aber beim Zurücklesen nicht bestätigt.');
+   if(!current())return;
   }
   rulesLocked295=true;
   const favOk=!sceneChoices2931.has(id)||saveSceneFav2931(id,mark,key);
@@ -3108,6 +3110,112 @@ saveRule295=async function(form,kind){
   if(current()){if(history.state?.depth)appBack295();else go('Automationen')}
  }catch(e){if(current())feedbackRule295(e instanceof TypeError?'Home Assistant konnte nicht erreicht werden.':e.message)}
  finally{rulesBusy295=false;if(!rulesLocked295)form.querySelectorAll('button').forEach(b=>b.disabled=false)}
+};
+
+
+/* MAC Home: edit round-trippable Home Assistant automation configurations. */
+let editingAuto2926=null, openingAuto2926=false;
+function editAutoToken2926(x){
+ if(!x||!x.entity_id.startsWith('automation.')||!safeEntity293(x.entity_id))return '';
+ const id=x.attributes?.id??liveRegistry.find(r=>r.entity_id===x.entity_id)?.unique_id;
+ return ['string','number'].includes(typeof id)&&/^[A-Za-z0-9_-]{1,100}$/.test(String(id))?String(id):'';
+}
+function editAutoShape2926(c,id){
+ const unsupported=()=>{throw Error('Diese Automation hat Einstellungen, die der MAC-Home-Editor nicht verlustfrei bearbeiten kann. Bitte bearbeite sie in Home Assistant.')};
+ if(!c||String(c.id)!==id||typeof c.alias!=='string')unsupported();
+ const pick=(one,many)=>{if(Object.hasOwn(c,one)&&Object.hasOwn(c,many))unsupported();return Object.hasOwn(c,one)?one:many};
+ const tk=pick('trigger','triggers'),ak=pick('action','actions'),ck=pick('condition','conditions');
+ const tl=c[tk],al=c[ak],cl=c[ck];
+ if(!Array.isArray(tl)||tl.length!==1||!Array.isArray(al)||!al.length||al.length>6||(cl!==undefined&&(!Array.isArray(cl)||cl.length)))unsupported();
+ const only=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
+ const t=tl[0],tt=typeof t?.trigger==='string'?'trigger':'platform',type=t?.[tt];
+ let time='',triggerEntity='',triggerTo='on';
+ if(type==='time'&&only(t,[tt,'at'])&&typeof t.at==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(t.at))time=t.at.slice(0,5);
+ else if(type==='state'&&only(t,[tt,'entity_id','from','to'])&&typeof t.entity_id==='string'&&safeEntity293(t.entity_id)&&['on','off'].includes(t.to)&&t.from===(t.to==='on'?'off':'on')){
+  triggerEntity=t.entity_id;triggerTo=t.to;
+ }else unsupported();
+ const acts=al.map(a=>{
+  const verb=typeof a?.action==='string'?'action':'service',cmd=a?.[verb],id=a?.target?.entity_id;
+  if(!only(a,[verb,'target','data'])||!only(a.target,['entity_id'])||typeof id!=='string'||!safeEntity293(id)||typeof cmd!=='string')unsupported();
+  const domain=id.split('.')[0],command=cmd.split('.')[1],params=a.data??{};
+  if(!commands295[domain]?.some(([k])=>k===command)||cmd!==domain+'.'+command)unsupported();
+  const e={id,command,value:'',brightness:'',colorMode:'',rgb:'#ffffff',kelvin:''};
+  if(command==='set_temperature'){
+   if(!only(params,['temperature'])||!Number.isFinite(params.temperature))unsupported();
+   e.value=String(params.temperature);
+  }else if(domain==='light'&&command==='turn_on'){
+   if(!only(params,['brightness_pct','rgb_color','color_temp_kelvin']))unsupported();
+   if(Object.hasOwn(params,'brightness_pct')){if(!Number.isInteger(params.brightness_pct)||params.brightness_pct<1||params.brightness_pct>100)unsupported();e.brightness=String(params.brightness_pct)}
+   if(Object.hasOwn(params,'rgb_color')){
+    if(Object.hasOwn(params,'color_temp_kelvin')||!Array.isArray(params.rgb_color)||params.rgb_color.length!==3||!params.rgb_color.every(v=>Number.isInteger(v)&&v>=0&&v<=255))unsupported();
+    e.colorMode='rgb';e.rgb='#'+params.rgb_color.map(v=>v.toString(16).padStart(2,'0')).join('');
+   }
+   if(Object.hasOwn(params,'color_temp_kelvin')){if(!Number.isInteger(params.color_temp_kelvin)||params.color_temp_kelvin<1)unsupported();e.colorMode='kelvin';e.kelvin=String(params.color_temp_kelvin)}
+  }else if(!only(params,[]))unsupported();
+  return e;
+ });
+ return {tk,ak,tt,type,model:{title:c.alias,triggerType:type,time,triggerEntity,triggerTo,actions:acts}};
+}
+async function editAutoOpen2926(btn){
+ if(page!=='Automationen'||rulesBusy295||openingAuto2926||liveStatus!=='Verbunden')return;
+ const x=liveStates.get(btn.dataset.editAuto2926||''),id=editAutoToken2926(x);
+ if(!id){toast('Für diese Automation ist kein bearbeitbarer Eintrag in Home Assistant verfügbar.');return}
+ const epoch=liveEpoch,origin=origin294();
+ openingAuto2926=true;btn.disabled=true;
+ try{
+  const c=await configRules295('GET','/api/config/automation/config/'+id);
+  if(epoch!==liveEpoch||origin!==origin294()||page!=='Automationen')return;
+  const shape=editAutoShape2926(c,id);
+  rulesKey295=id;rulesBusy295=false;rulesLocked295=false;rulesFeedback295='';
+  editingAuto2926={id,epoch,origin,original:structuredClone(c),shape};
+  autoDraft2925={key:id,epoch,...shape.model,actions:structuredClone(shape.model.actions),step:'main',kind:'',area:'',edit:-1,entry:null};
+  go('Neue Automation');
+ }catch(e){if(epoch===liveEpoch&&page==='Automationen')toast(e.message||'Die Automation konnte nicht geöffnet werden.')}
+ finally{openingAuto2926=false;btn.disabled=false}
+}
+const oldAutoEditView2926=autoEditor295;
+autoEditor295=function(){
+ const html=oldAutoEditView2926(),e=editingAuto2926;return e?.id===rulesKey295&&e.epoch===liveEpoch?html.replace('<h1>Neue Automation</h1>','<h1>Automation bearbeiten</h1>'):html;
+};
+const preEditSaveRule2926=saveRule295;
+saveRule295=async function(form,kind){
+ const e=editingAuto2926;
+ if(kind!=='automation'||!e||rulesKey295!==e.id||liveEpoch!==e.epoch||origin294()!==e.origin||!form.hasAttribute('data-auto-guide2925'))return preEditSaveRule2926(form,kind);
+ if(page!=='Neue Automation'||rulesBusy295||rulesLocked295)return;
+ const active=()=>page==='Neue Automation'&&rulesKey295===e.id&&liveEpoch===e.epoch&&origin294()===e.origin;
+ let b;
+ try{b=bodyRule295(form,'automation')}catch(err){feedbackRule295(err.message);return}
+ const {original,shape,id}=e,d=autoModel2925(),path='/api/config/automation/config/'+id;
+ const sameTrigger=b.triggers[0].trigger===shape.type&&(shape.type==='time'?d.time===shape.model.time:d.triggerEntity===shape.model.triggerEntity&&d.triggerTo===shape.model.triggerTo);
+ const tk=shape.tk,ak=shape.ak,trigger={...b.triggers[0]};
+ if(shape.tt==='platform'){trigger.platform=trigger.trigger;delete trigger.trigger}
+ const actions=b.actions.map((a,i)=>{
+  if(canonical(d.actions[i])===canonical(shape.model.actions[i]))return structuredClone(original[ak][i]);
+  const old=original[ak][i];
+  if(typeof old?.service==='string'){const {action,...rest}=a;return {service:action,...rest}}
+  return a;
+ });
+ const next={...original,alias:b.alias,[tk]:sameTrigger?original[tk]:[trigger],[ak]:actions};
+ const expected={...next};delete next.id;
+ if(!confirm('Änderungen an „'+b.alias+'“ in Home Assistant übernehmen?'))return;
+ rulesBusy295=true;feedbackRule295('Speichere in Home Assistant …');
+ form.querySelectorAll('button').forEach(btn=>btn.disabled=true);
+ try{
+  const prior=await configRules295('GET',path);
+  if(!active())return;
+  if(!prior||canonical(prior)!==canonical(original))throw Error('Die Automation wurde inzwischen geändert. Öffne sie erneut.');
+  if(canonical(expected)!==canonical(prior)){
+   if((await configRules295('POST',path,next))?.result!=='ok')throw Error('Home Assistant hat das Speichern nicht bestätigt.');
+   if(!active())return;
+   if(canonical(await configRules295('GET',path))!==canonical(expected))throw Error('Änderung gesendet, aber beim Zurücklesen nicht bestätigt.');
+   if(!active())return;
+  }
+  rulesLocked295=true;editingAuto2926=null;
+  try{await refresh294()}catch{}
+  rulesFeedback295='Automation in Home Assistant aktualisiert.';
+  if(active()){if(history.state?.depth)appBack295();else go('Automationen')}
+ }catch(err){if(active())feedbackRule295(err instanceof TypeError?'Home Assistant konnte nicht erreicht werden.':err.message)}
+ finally{rulesBusy295=false;if(!rulesLocked295)form.querySelectorAll('button').forEach(btn=>btn.disabled=false)}
 };
 
 
@@ -3152,6 +3260,12 @@ liveRequest=async function(type,extra){
  if(type==='get_states')return [...liveStates.values()].map(x=>x.entity_id===marstekDepthId2926?{...x,state:fixtureDepth2926}:x);
  throw Error('Fixture: real device calls forbidden');
 };
+
+const fixtureAuto2926='mac_home_automation_0123456789abcdef0123456789abcdef';
+previewDevice2925('automation.fensterlicht','on','living',{friendly_name:'Fensterlicht',id:fixtureAuto2926});
+previewCfg2925.set('/api/config/automation/config/'+fixtureAuto2926,{id:fixtureAuto2926,alias:'Fensterlicht',description:'Originalbeschreibung',triggers:[{trigger:'state',entity_id:'binary_sensor.fenster',from:'off',to:'on'}],conditions:[],actions:[{action:'light.turn_on',target:{entity_id:'light.deckenlampe'},data:{brightness_pct:36,rgb_color:[17,119,204]}}],mode:'restart',max_exceeded:'silent'});
+previewDevice2925('automation.komplex','off','living',{friendly_name:'Komplex',id:'12345'});
+previewCfg2925.set('/api/config/automation/config/12345',{id:'12345',alias:'Komplex',triggers:[{trigger:'time',at:'12:00:00'}],conditions:[{condition:'template',value_template:'{{ true }}'}],actions:[{action:'light.turn_on',target:{entity_id:'light.deckenlampe'}}]});
 
 render();
 </script></body></html>
