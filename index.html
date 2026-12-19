@@ -2544,7 +2544,12 @@ function scenePickArea2930(button){
 }
 function scenePickDevice2930(button){
  const d=sceneDraft2930(),x=sceneCandidates2930().find(x=>x.entity_id===button.dataset.sceneDevice);
- if(!x){d.notice='Das Gerät ist gerade nicht erreichbar.';paintSceneGuide2930();return}
+ if(!x){
+  const old=d.chosen.get(button.dataset.sceneDevice);
+  if(old){d.id=button.dataset.sceneDevice;d.area=old.room;d.step='functions';d.notice=''}
+  else d.notice='Das Gerät ist gerade nicht erreichbar.';
+  paintSceneGuide2930();return;
+ }
  const a=x.attributes||{},old=d.chosen.get(x.entity_id),rgb=a.rgb_color;
  const hex=Array.isArray(rgb)&&rgb.length===3&&rgb.every(Number.isFinite)?'#'+rgb.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join(''):'#ffffff';
  d.id=x.entity_id;d.area=liveAreaFor(d.id);d.entry=old?{...old.edit}:{mode:'snapshot',brightness:'',colorMode:'',rgb:hex,kelvin:'',speed:'',preset:''};
