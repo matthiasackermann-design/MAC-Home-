@@ -571,7 +571,26 @@ function garagePower2915(){return metricText2915(measuredValue2915(liveStates.ge
 function mappingAllowed2915(k,id){
  return id!==garageShelly2915&&(id!==netShelly299||k==='grid');
 }
+function homePower2915(){
+ const id=liveEnergyMap.house;
+ if(id&&mappingAllowed2915('house',id)){
+  const value=measuredValue2915(liveStates.get(id),'W');
+  return {value:value!==null&&value>=0?value:null,source:'sensor'};
+ }
+ const net=measuredValue2915(liveStates.get(netShelly299),'W');
+ const plug=measuredValue2915(liveStates.get(garageShelly2915),'W');
+ // Same balance as MAC Energy, using signed local AC readings from the verified wiring.
+ // Only the plug's feed-in contributes; plug consumption already appears in the grid reading.
+ if(net===null||plug===null)return {value:null,source:''};
+ const value=Math.max(0,Math.max(0,-plug)+net);
+ return {value:Number.isFinite(value)?value:null,source:'balance'};
+}
+function homeSource2915(){
+ const {value,source}=homePower2915();
+ return value!==null&&source==='balance'?'<small>Berechnet aus Netz und Wechselrichter (AC).</small>':'';
+}
 function liveMetric28(k,unit){
+ if(k==='house')return metricText2915(homePower2915().value,'W');
  const id=liveEnergyMap[k];
  const x=k==='battery'&&!id?batterySoc():liveStates.get(id||(k==='grid'?netShelly299:''));
  return metricText2915(x&&mappingAllowed2915(k,x.entity_id)?measuredValue2915(x,unit):null,unit)
@@ -581,7 +600,7 @@ const oldMini28=energyMini,oldRing28=ring,oldSpark28=spark,oldChart28=chart,oldF
 ring=function(v,label,i){if(!liveDrawing)return oldRing28(v,label,i);let x=liveMetric28('battery','%');let n=parseFloat(x);return oldRing28(Number.isFinite(n)?Math.min(100,Math.max(0,n)):0,label,i).replace(/<strong>.*?<\/strong>/,'<strong>'+esc(x)+'</strong>')};
 spark=function(){return liveDrawing?'<svg class="spark" viewBox="0 0 90 55"><path d="M1 52H89" stroke="#465257"/><text x="45" y="28" fill="#a9b5b9" text-anchor="middle" font-size="12">–</text></svg>':oldSpark28()};
 chart=function(temp=false){if(!liveDrawing)return oldChart28(temp);return '<svg class="chart" viewBox="0 0 345 143" role="img" aria-label="Keine historischen Messwerte geladen">'+[0,1,2,3,4].map(i=>'<path d="M33 '+(16+i*24)+'H329" stroke="#465257" stroke-width=".6"/>').join('')+'<text x="180" y="68" text-anchor="middle" fill="#a9b5b9" font-size="12">Keine Verlaufsdaten geladen</text></svg>'};
-energyMini=function(){if(!liveDrawing)return oldMini28();return '<div class="energymini">'+ring(0,'Speicher','battery')+'<div class="metrics">'+row('PV-Erzeugung','<b class="mint">'+liveMetric28('pv','W')+'</b>','sun')+row('Netz','<b class="mint">'+liveMetric28('grid','W')+'</b>','grid')+row('Verbrauch','<b class="mint">'+liveMetric28('house','W')+'</b>','home')+row('Garage · Shelly Plug M','<b class="mint">'+esc(garagePower2915())+'</b>','bolt')+'</div>'+spark()+'</div>'};
+energyMini=function(){if(!liveDrawing)return oldMini28();return '<div class="energymini">'+ring(0,'Speicher','battery')+'<div class="metrics">'+row('PV-Erzeugung','<b class="mint">'+liveMetric28('pv','W')+'</b>','sun')+row('Netz','<b class="mint">'+liveMetric28('grid','W')+'</b>','grid')+row('Verbrauch','<b class="mint">'+liveMetric28('house','W')+'</b>','home')+homeSource2915()+row('Garage · Shelly Plug M','<b class="mint">'+esc(garagePower2915())+'</b>','bolt')+'</div>'+spark()+'</div>'};
 pvFlow=function(){
  if(!liveDrawing)return oldFlow28();
  const values={
@@ -591,7 +610,7 @@ pvFlow=function(){
  };
  return oldFlow28()
   .replace(/aria-label="[^"]+"/,'aria-label="Energieflüsse mit zugeordneten Live-Sensoren"')
-  .replace(/<small>Beispielwerte[\s\S]*?<\/small>/,'<small>– bedeutet: kein Live-Messwert. Netzleistung ist nicht automatisch Hausverbrauch.</small><div class="pvflow-measurements2915">'+row('Garage · Shelly Plug M','<b class="mint">'+esc(garagePower2915())+'</b>','bolt')+'<small>Separater Messwert der Steckdose, keine Anzeige der Speicherentladung.</small></div>')
+  .replace(/<small>Beispielwerte[\s\S]*?<\/small>/,'<small>– bedeutet: kein Live-Messwert. Netzleistung ist nicht automatisch Hausverbrauch.</small><div class="pvflow-measurements2915">'+row('Garage · Shelly Plug M','<b class="mint">'+esc(garagePower2915())+'</b>','bolt')+'<small>Separater Messwert der Steckdose, keine Anzeige der Speicherentladung.</small>'+homeSource2915()+'</div>')
   .replace(/<path class="pvPulse"[^>]*\/>/g,'')
   .replace(/<path d="M(\d+) 69V83H53" stroke="#4a8f7e"/g,'<path d="M$1 69V83H53" stroke="#536065"')
   .replace(/<path d="(M53 83V100|M100 154H137|M252 154H229)"[^>]*\/>/g,'<path d="$1" fill="none" stroke="#536065" stroke-width="1.5"/>')
@@ -2072,9 +2091,10 @@ const previousEnergy299=energy;
 energy=function(){
  let html=previousEnergy299();
  if(!liveDrawing||energyTab!=='Übersicht')return html;
- const net=metricText2915(measuredValue2915(liveStates.get(netShelly299),'W'),'W'),plug=garagePower2915();
+ const net=metricText2915(measuredValue2915(liveStates.get(netShelly299),'W'),'W'),plug=garagePower2915(),house=liveMetric28('house','W');
  const rows=row('Netzleistung (Shelly Pro 3EM)','<b class="mint">'+esc(net)+'</b>','grid')+
-  row('Garage · Shelly Plug M','<b class="mint">'+esc(plug)+'</b>','bolt');
+  row('Garage · Shelly Plug M','<b class="mint">'+esc(plug)+'</b>','bolt')+
+  row('Hausverbrauch · aktuell','<b class="mint">'+esc(house)+'</b>','home')+homeSource2915();
  return html.replace(/(<h1>Deine Energie im Überblick<\/h1><p class="lead">[^<]*<\/p>)/,
   '$1'+card('bolt','Shelly · Live',rows+'<small>Netzleistung ist nicht automatisch Hausverbrauch.</small>'));
 };
