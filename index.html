@@ -2529,13 +2529,15 @@ function sceneDraft2930(){
   sceneGuide2930={key:rulesKey295,epoch:liveEpoch,title:'',step:'builder',area:'',id:'',chosen:new Map(),entry:null,notice:''};
  return sceneGuide2930;
 }
-function paintSceneGuide2930(focus){
+function paintSceneGuide2930(focus,top=false){
  redrawGuide2930=true;try{livePaint()}finally{redrawGuide2930=false}
- document.querySelector(focus||'[data-guide-focus2930]')?.focus({preventScroll:true});
+ if(top)window.scrollTo(0,0);
+ const node=document.querySelector(focus||'[data-guide-focus2930]')||document.querySelector('.scene-builder2930 button:not(:disabled)');
+ node?.focus({preventScroll:true});
 }
 function sceneStep2930(step){
  if(!['builder','room','device'].includes(step))return;
- const d=sceneDraft2930();d.step=step;d.notice='';paintSceneGuide2930();
+ const d=sceneDraft2930();d.step=step;d.notice='';paintSceneGuide2930(null,true);
 }
 function scenePickArea2930(button){
  const d=sceneDraft2930(),a=button.dataset.sceneArea;
@@ -2548,12 +2550,12 @@ function scenePickDevice2930(button){
   const old=d.chosen.get(button.dataset.sceneDevice);
   if(old){d.id=button.dataset.sceneDevice;d.area=old.room;d.step='functions';d.notice=''}
   else d.notice='Das Gerät ist gerade nicht erreichbar.';
-  paintSceneGuide2930();return;
+  paintSceneGuide2930(null,!!old);return;
  }
  const a=x.attributes||{},old=d.chosen.get(x.entity_id),rgb=a.rgb_color;
  const hex=Array.isArray(rgb)&&rgb.length===3&&rgb.every(Number.isFinite)?'#'+rgb.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join(''):'#ffffff';
  d.id=x.entity_id;d.area=liveAreaFor(d.id);d.entry=old?{...old.edit}:{mode:'snapshot',brightness:'',colorMode:'',rgb:hex,kelvin:'',speed:'',preset:''};
- d.step='functions';d.notice='';paintSceneGuide2930();
+ d.step='functions';d.notice='';paintSceneGuide2930(null,true);
 }
 function sceneInput2930(input,redraw=false){
  const d=sceneDraft2930(),k=input.name;
@@ -2659,7 +2661,7 @@ bodyRule295=function(form,kind){
 const existingGuidePaint2930=livePaint;
 livePaint=function(){
  if(!redrawGuide2930&&!demoMode&&page==='Neue Szene'&&!roomSceneScope2926&&
-  document.activeElement?.closest?.('[data-guided-scene2930],[data-guided-entry2930]'))return;
+  document.activeElement?.closest?.('.scene-builder2930'))return;
  existingGuidePaint2930();
 };
 
