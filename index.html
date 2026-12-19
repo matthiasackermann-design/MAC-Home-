@@ -535,7 +535,7 @@ const demoSave28=save, demoFmt28=fmt;let liveDrawing=false,liveRooms28=[],liveEn
 function liveNumber28(x){return x===null||x===undefined||x===''||!Number.isFinite(Number(x))?null:Number(x)}
 function liveReady28(x){return x&&liveStatus==='Verbunden'&&!['unknown','unavailable'].includes(x.state)}
 function liveRoomData28(){let all=[...liveStates.values()].filter(liveReady28);let groups=[...new Set([...liveAreas.map(a=>a.name),...all.map(x=>liveAreaFor(x.entity_id))])];return groups.map((name,i)=>{let a=all.filter(x=>liveAreaFor(x.entity_id)===name),lights=a.filter(x=>liveDomain(x)==='light'),c=a.find(x=>liveDomain(x)==='climate'),l=lights.find(x=>x.state==='on')||lights[0],w=a.filter(x=>liveDomain(x)==='binary_sensor'&&['window','door','opening'].includes(x.attributes?.device_class)),t=a.find(x=>x.attributes?.device_class==='temperature');let rgb=l?.attributes?.rgb_color;return {name,icon:icons[names.indexOf(name)]||'rooms',light:lights.length?lights.some(x=>x.state==='on'):null,lights:lights.map(x=>x.entity_id),climate:c?.entity_id,temp:liveNumber28(c?.attributes?.current_temperature??t?.state),target:liveNumber28(c?.attributes?.temperature),brightness:liveNumber28(l?.attributes?.brightness)==null?null:Math.round(l.attributes.brightness/255*100),color:Array.isArray(rgb)?'#'+rgb.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join(''):'#20292e',kelvin:liveNumber28(l?.attributes?.color_temp_kelvin),window:w.length?w.some(x=>x.state==='on'):null,days:[],warm:'',transition:'0'}})}
-function liveMetric28(k,unit){let x=k==='battery'&&!liveEnergyMap[k]?batterySoc():liveStates.get(liveEnergyMap[k]);let n=liveReady28(x)?liveNumber28(x.state):null;return n===null?'–':n.toLocaleString('de-DE',{maximumFractionDigits:1})+' '+unit}
+function liveMetric28(k,unit){let x=k==='battery'&&!liveEnergyMap[k]?batterySoc():liveStates.get(liveEnergyMap[k]||(k==='grid'?netShelly299:''));let n=liveReady28(x)?liveNumber28(x.state):null;return n===null?'–':n.toLocaleString('de-DE',{maximumFractionDigits:1})+' '+unit}
 function liveSetMap28(k,v){liveEnergyMap[k]=v;localStorage.setItem('mac-home-energy-map',JSON.stringify(liveEnergyMap));render()}
 const oldMini28=energyMini,oldRing28=ring,oldSpark28=spark,oldChart28=chart,oldFlow28=pvFlow,oldEnergy28=energy,oldScenes28=scenes,oldLight28=lightControl,oldTile28=climateTile,oldRooms28=rooms,oldRoom28=room,oldLights28=lights,oldClimate28=climate,oldSafety28=safety,oldAuto28=automations,oldDashboard28=dashboard;
 ring=function(v,label,i){if(!liveDrawing)return oldRing28(v,label,i);let x=liveMetric28('battery','%');let n=parseFloat(x);return oldRing28(Number.isFinite(n)?Math.min(100,Math.max(0,n)):0,label,i).replace(/<strong>.*?<\/strong>/,'<strong>'+esc(x)+'</strong>')};
@@ -1952,6 +1952,24 @@ function singleLampPanel299(r){
 const roomLightControls299=lightControl;
 lightControl=function(r){
  return (liveDrawing?singleLampPanel299(r):'')+roomLightControls299(r);
+};
+
+
+const netShelly299='sensor.shellypro3em_ac15187c3a18_leistung';
+const plugShelly299='sensor.shellyplugmg3_90706944e16c_leistung';
+function shellyPower299(id){
+ const x=liveStates.get(id),n=liveReady28(x)&&x.attributes?.unit_of_measurement==='W'?liveNumber28(x.state):null;
+ return n==null?'–':n.toLocaleString('de-DE',{maximumFractionDigits:1})+' W';
+}
+const previousEnergy299=energy;
+energy=function(){
+ let html=previousEnergy299();
+ if(!liveDrawing||energyTab!=='Übersicht')return html;
+ const net=shellyPower299(netShelly299),plug=shellyPower299(plugShelly299);
+ const rows=row('Netzleistung (Shelly Pro 3EM)','<b class="mint">'+esc(net)+'</b>','grid')+
+  row('Leistung am Speicher-Plug','<b class="mint">'+esc(plug)+'</b>','bolt');
+ return html.replace(/(<h1>Deine Energie im Überblick<\/h1><p class="lead">[^<]*<\/p>)/,
+  '$1'+card('bolt','Shelly · Live',rows+'<small>Netzleistung ist nicht automatisch Hausverbrauch.</small>'));
 };
 
 render();
