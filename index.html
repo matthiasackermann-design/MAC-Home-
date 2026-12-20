@@ -362,7 +362,7 @@ button.switch:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
  #nav.nav button{gap:4px;height:56px;min-height:56px;justify-content:center;align-items:center}
 }
 @media(max-width:600px) and (display-mode:standalone){
- body::before{height:max(88px,calc(var(--mh-top-safe) + 27px))}
+ body::before{height:calc(var(--mh-top-safe) + 27px)}
 }
 </style></head><body><header class="app-head295"><span id="brandIcon"></span><div><div class="brand">MAC-Home</div><small id="subtitle">Mein Zuhause</small></div><button class="status" onclick="go('Einstellungen')" aria-label="Demo- und Verbindungsstatus">M</button><button id="back295" class="fixed-back295" type="button" onclick="appBack295()" disabled><span class="back-arrow295" aria-hidden="true">‹</span>Zurück</button></header><main class="wrap"><div id="view"></div></main><nav class="nav" id="nav"></nav><script>
 const bootRoute295=history.state,bootHash295=location.hash;
