@@ -2792,7 +2792,7 @@ function alexaPhrase2930(raw){
  return value;
 }
 function alexaCondition2930(value){
- return {condition:'template',value_template:'{{ trigger.to_state is not none and trigger.to_state.attributes.voice_command is string and (trigger.to_state.attributes.voice_command.lower().split() | join(" ")) == '+JSON.stringify(value)+' }}'};
+ return {condition:'template',value_template:'{{ trigger.to_state is not none and 0 <= (as_timestamp(now()) - as_timestamp(trigger.to_state.state, 0)) <= 90 and trigger.to_state.attributes.voice_command is string and (trigger.to_state.attributes.voice_command.lower().split() | join(" ")) == '+JSON.stringify(value)+' }}'};
 }
 function alexaDecode2930(x){
  if(x?.condition!=='template'||typeof x.value_template!=='string')return null;
